@@ -376,8 +376,61 @@ END:
 
 5. **多位数打印**：如果需要打印超过 9 的数字，需要手动分解成十位和个位，分别加 48（ASCII '0' 的码）后输出。参见 [tests/asm/fibonacci.asm](../tests/asm/fibonacci.asm) 的完整实现。
 
+## 调试技巧
+
+### 使用调试服务器
+
+编译并运行 ASM 程序时，可以实时监控程序状态：
+
+```bash
+# 编译
+bf_flow compile myprogram.asm > myprogram.bf
+
+# 运行（提供 .asm 文件以启用指令级调试）
+bf_flow run myprogram.bf myprogram.asm
+```
+
+在另一个终端查询当前状态：
+```bash
+curl http://localhost:8000/debug
+```
+
+你会看到类似以下的输出：
+```json
+{
+  "vm_pc": 5,
+  "asm_instruction": "ADD 0, #1",
+  "reserved_memory": [0, 0, 0, 5, 1, 0, ...]
+}
+```
+
+通过 `reserved_memory` 可以查看虚拟机寄存器状态：
+- `[0]`: Zero (总是 0)
+- `[1]`: Tmp1
+- `[2]`: Tmp2
+- `[3]`: PC (程序计数器)
+- `[4]`: Running (运行标志)
+- `[5]`: Executed
+- `[6-15]`: Scratch 寄存器
+- `[32+]`: 用户内存
+
+### 常见调试场景
+
+1. **检查循环是否正确终止**：
+   - 查看 `vm_pc` 是否在预期范围内循环
+   - 检查循环计数器的值（在用户内存区）
+
+2. **验证算术运算结果**：
+   - 通过 `reserved_memory[32+]` 查看用户内存值
+   - 对比预期结果
+
+3. **跟踪程序执行流程**：
+   - 连续查询 `asm_instruction` 字段
+   - 观察 PC 的变化
+
 ## 错误处理
 
 - **未定义的标签**：如果 JMP/JZ/JNZ 引用不存在的标签，编译时会发生 panic。
 - **非法操作数**：如果操作数格式不正确，解析会失败。
 - **PC 超范围**：如果 PC 跳转到超过指令数的位置，虚拟机会自动 Halt。
+- **内存溢出**：如果程序尝试访问超过最大内存限制（1GB）的空间，运行时会报错。

@@ -77,6 +77,7 @@ fn run_all_tests() {
                 };
 
                 println!("Running test: {}", test_name);
+                match run_asm_test(&code, &input_data, &expected) {
                     Ok(_) => {
                         println!("✅ {}: Passed", test_name);
                         passed += 1;
