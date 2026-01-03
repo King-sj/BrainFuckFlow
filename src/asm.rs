@@ -41,7 +41,22 @@ impl Compiler {
                 continue;
             }
 
-            let parts: Vec<&str> = line.split_whitespace().collect();
+            // Split by whitespace, but handle commas attached to operands
+            let raw_parts: Vec<&str> = line.split_whitespace().collect();
+            let mut parts = Vec::new();
+
+            for part in raw_parts {
+                if part.starts_with(';') { break; } // Handle inline comments
+
+                // Split by comma if present
+                if part.contains(',') {
+                    let subparts: Vec<&str> = part.split(',').filter(|s| !s.is_empty()).collect();
+                    parts.extend(subparts);
+                } else {
+                    parts.push(part);
+                }
+            }
+
             if parts.is_empty() {
                 continue;
             }
@@ -140,7 +155,7 @@ impl Compiler {
         // 7: Scratch3
         // 8+: User Memory
 
-        let user_mem_offset = 8;
+        let user_mem_offset = 12;
 
         // Helper to move pointer
         let move_to = |current: usize, target: usize| -> String {
@@ -431,6 +446,240 @@ impl Compiler {
                             bf.push_str(&move_to(6, 2));
                         }
                     }
+                    update_zero_flag(&mut bf, d_idx, 7, 6, 2);
+                },
+                Instruction::Mul(dest, src) => {
+                    let d_idx = resolve_addr(dest, user_mem_offset);
+                    // Scratch: 5, 6, 7, 8, 9, 10, 11
+                    // Use 5 (S1) for dest copy
+                    // Use 6 (S2) for src copy
+                    // Use 7 (S3) for temp
+
+                    // Copy dest to S1 (5), clear dest
+                    copy_cell(&mut bf, d_idx, 5, 7, 2);
+                    bf.push_str(&move_to(2, d_idx));
+                    bf.push_str("[-]"); // Clear dest (it will accumulate result)
+                    bf.push_str(&move_to(d_idx, 2));
+
+                    // Resolve src to S2 (6)
+                    match src {
+                        Operand::Immediate(val) => {
+                            bf.push_str(&move_to(2, 6));
+                            bf.push_str("[-]");
+                            bf.push_str(&"+".repeat(*val as usize));
+                            bf.push_str(&move_to(6, 2));
+                        }
+                        Operand::Address(s_addr) => {
+                            let s_idx = user_mem_offset + s_addr;
+                            copy_cell(&mut bf, s_idx, 6, 7, 2);
+                        }
+                    }
+
+                    // Loop S1 (5)
+                    bf.push_str(&move_to(2, 5));
+                    bf.push_str("[");
+
+                    // Add S2 (6) to dest (d_idx) non-destructively using S3 (7)
+                    bf.push_str(&move_to(5, 6));
+                    bf.push_str("[");
+                    bf.push_str(&move_to(6, d_idx));
+                    bf.push_str("+");
+                    bf.push_str(&move_to(d_idx, 7));
+                    bf.push_str("+");
+                    bf.push_str(&move_to(7, 6));
+                    bf.push_str("-]");
+                    // Restore S2 from S3
+                    bf.push_str(&move_to(6, 7));
+                    bf.push_str("[");
+                    bf.push_str(&move_to(7, 6));
+                    bf.push_str("+");
+                    bf.push_str(&move_to(6, 7));
+                    bf.push_str("-]");
+
+                    bf.push_str(&move_to(7, 5));
+                    bf.push_str("-]"); // Decrement S1
+                    bf.push_str(&move_to(5, 2));
+
+                    // Clear S2 (6)
+                    bf.push_str(&move_to(2, 6));
+                    bf.push_str("[-]");
+                    bf.push_str(&move_to(6, 2));
+
+                    update_zero_flag(&mut bf, d_idx, 7, 6, 2);
+                },
+                Instruction::Div(dest, src) => {
+                    // dest = dest / src
+                    let d_idx = resolve_addr(dest, user_mem_offset);
+                    // S1(5)=N, S2(6)=Quotient, S3(7)=Counter, S4(8)=Divisor, S5(9)=Temp
+
+                    // Copy dest to S1(5), clear dest
+                    copy_cell(&mut bf, d_idx, 5, 7, 2);
+                    bf.push_str(&move_to(2, d_idx));
+                    bf.push_str("[-]");
+                    bf.push_str(&move_to(d_idx, 2));
+
+                    // Resolve src to S4(8)
+                    match src {
+                        Operand::Immediate(val) => {
+                            bf.push_str(&move_to(2, 8));
+                            bf.push_str("[-]");
+                            bf.push_str(&"+".repeat(*val as usize));
+                            bf.push_str(&move_to(8, 2));
+                        }
+                        Operand::Address(s_addr) => {
+                            let s_idx = user_mem_offset + s_addr;
+                            copy_cell(&mut bf, s_idx, 8, 7, 2);
+                        }
+                    }
+
+                    // Copy S4(8) to S3(7) (Counter)
+                    copy_cell(&mut bf, 8, 7, 9, 2);
+
+                    // Loop S1(5) (N)
+                    bf.push_str(&move_to(2, 5));
+                    bf.push_str("[");
+
+                    // Decrement S3(7)
+                    bf.push_str(&move_to(5, 7));
+                    bf.push_str("-");
+
+                    // Check if S3(7) is 0
+                    bf.push_str(&move_to(7, 2));
+                    copy_cell(&mut bf, 7, 9, 10, 2);
+
+                    // IsZero (S10) = 1
+                    bf.push_str(&move_to(2, 10));
+                    bf.push_str("[-]+");
+
+                    // If S9 (copy of S3) != 0, IsZero = 0
+                    bf.push_str(&move_to(10, 9));
+                    bf.push_str("[");
+                    bf.push_str(&move_to(9, 10));
+                    bf.push_str("[-]");
+                    bf.push_str(&move_to(10, 9));
+                    bf.push_str("[-]");
+                    bf.push_str("]");
+
+                    // If IsZero (S10)
+                    bf.push_str(&move_to(9, 10));
+                    bf.push_str("[");
+                    // Increment Quotient S2(6)
+                    bf.push_str(&move_to(10, 6));
+                    bf.push_str("+");
+                    // Restore Counter S3(7) from Divisor S4(8)
+                    bf.push_str(&move_to(6, 2));
+                    copy_cell(&mut bf, 8, 7, 9, 2);
+
+                    bf.push_str(&move_to(2, 10));
+                    bf.push_str("[-]"); // Clear IsZero
+                    bf.push_str("]");
+
+                    bf.push_str(&move_to(10, 5));
+                    bf.push_str("-]"); // Decrement S1
+                    bf.push_str(&move_to(5, 2));
+
+                    // Move Quotient S2(6) to dest
+                    copy_cell(&mut bf, 6, d_idx, 7, 2);
+
+                    // Clear temps
+                    bf.push_str(&move_to(2, 5)); bf.push_str("[-]");
+                    bf.push_str(&move_to(5, 6)); bf.push_str("[-]");
+                    bf.push_str(&move_to(6, 7)); bf.push_str("[-]");
+                    bf.push_str(&move_to(7, 8)); bf.push_str("[-]");
+                    bf.push_str(&move_to(8, 2));
+
+                    update_zero_flag(&mut bf, d_idx, 7, 6, 2);
+                },
+                Instruction::Mod(dest, src) => {
+                    // dest = dest % src
+                    let d_idx = resolve_addr(dest, user_mem_offset);
+                    // S1(5)=N, S2(6)=Quotient, S3(7)=Counter, S4(8)=Divisor, S5(9)=Temp
+
+                    // Copy dest to S1(5), clear dest
+                    copy_cell(&mut bf, d_idx, 5, 7, 2);
+                    bf.push_str(&move_to(2, d_idx));
+                    bf.push_str("[-]");
+                    bf.push_str(&move_to(d_idx, 2));
+
+                    // Resolve src to S4(8)
+                    match src {
+                        Operand::Immediate(val) => {
+                            bf.push_str(&move_to(2, 8));
+                            bf.push_str("[-]");
+                            bf.push_str(&"+".repeat(*val as usize));
+                            bf.push_str(&move_to(8, 2));
+                        }
+                        Operand::Address(s_addr) => {
+                            let s_idx = user_mem_offset + s_addr;
+                            copy_cell(&mut bf, s_idx, 8, 7, 2);
+                        }
+                    }
+
+                    // Copy S4(8) to S3(7) (Counter)
+                    copy_cell(&mut bf, 8, 7, 9, 2);
+
+                    // Loop S1(5) (N)
+                    bf.push_str(&move_to(2, 5));
+                    bf.push_str("[");
+
+                    // Decrement S3(7)
+                    bf.push_str(&move_to(5, 7));
+                    bf.push_str("-");
+
+                    // Check if S3(7) is 0
+                    bf.push_str(&move_to(7, 2));
+                    copy_cell(&mut bf, 7, 9, 10, 2);
+
+                    // IsZero (S10) = 1
+                    bf.push_str(&move_to(2, 10));
+                    bf.push_str("[-]+");
+
+                    // If S9 (copy of S3) != 0, IsZero = 0
+                    bf.push_str(&move_to(10, 9));
+                    bf.push_str("[");
+                    bf.push_str(&move_to(9, 10));
+                    bf.push_str("[-]");
+                    bf.push_str(&move_to(10, 9));
+                    bf.push_str("[-]");
+                    bf.push_str("]");
+
+                    // If IsZero (S10)
+                    bf.push_str(&move_to(9, 10));
+                    bf.push_str("[");
+                    // Restore Counter S3(7) from Divisor S4(8)
+                    bf.push_str(&move_to(10, 2));
+                    copy_cell(&mut bf, 8, 7, 9, 2);
+
+                    bf.push_str(&move_to(2, 10));
+                    bf.push_str("[-]"); // Clear IsZero
+                    bf.push_str("]");
+
+                    bf.push_str(&move_to(10, 5));
+                    bf.push_str("-]"); // Decrement S1
+                    bf.push_str(&move_to(5, 2));
+
+                    // Remainder = S4(8) - S3(7)
+                    // Copy S4 to dest
+                    copy_cell(&mut bf, 8, d_idx, 9, 2);
+                    // Subtract S3 from dest
+                    // Copy S3 to S9
+                    copy_cell(&mut bf, 7, 9, 10, 2);
+                    // Subtract S9 from dest
+                    bf.push_str(&move_to(2, 9));
+                    bf.push_str("[");
+                    bf.push_str(&move_to(9, d_idx));
+                    bf.push_str("-");
+                    bf.push_str(&move_to(d_idx, 9));
+                    bf.push_str("-]");
+                    bf.push_str(&move_to(9, 2));
+
+                    // Clear temps
+                    bf.push_str(&move_to(2, 5)); bf.push_str("[-]");
+                    bf.push_str(&move_to(5, 6)); bf.push_str("[-]");
+                    bf.push_str(&move_to(6, 7)); bf.push_str("[-]");
+                    bf.push_str(&move_to(7, 8)); bf.push_str("[-]");
+                    bf.push_str(&move_to(8, 2));
+
                     update_zero_flag(&mut bf, d_idx, 7, 6, 2);
                 },
                 Instruction::In(dest) => {
