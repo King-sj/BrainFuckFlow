@@ -1,0 +1,5 @@
+MOV 0, #72
+OUT 0
+MOV 0, #105
+OUT 0
+HLT
