@@ -109,7 +109,7 @@ impl Compiler {
         if parts.len() != 2 {
             return Err(format!("Invalid arguments for {}", parts[0]));
         }
-        self.instructions.push(ctor(parts[1].to_string()));
+        self.instructions.push(ctor(parts[1].to_uppercase()));
         Ok(())
     }
 
@@ -320,23 +320,12 @@ impl Compiler {
                     }
                 },
                 Instruction::Jz(label) => {
-                    // If Zero Flag is set?
-                    // Wait, where is the "Zero Flag"?
-                    // ASM usually has a flag register.
-                    // Or maybe JZ checks a specific register?
-                    // "JZ label" usually means "Jump if Zero Flag is 1".
-                    // Who sets the Zero Flag? ALU operations.
-                    // We need a Zero Flag cell. Let's use Cell 7 (Scratch3) as Zero Flag?
-                    // Or maybe the last operation result?
-                    // Let's assume we have a dedicated Zero Flag at Cell 7.
-                    // We need to update it after arithmetic.
-
-                    // For now, let's assume JZ checks the last result.
-                    // But where is the last result?
-                    // Let's add a "ZeroFlag" at Cell 7.
-                    // 0: False, 1: True.
-
                     if let Some(&addr) = label_map.get(label) {
+                        // Default: PC++
+                        bf.push_str(&move_to(2, 3));
+                        bf.push_str("+");
+                        bf.push_str(&move_to(3, 2));
+
                         // If ZeroFlag (7) is 1, PC = addr.
                         bf.push_str(&move_to(2, 7));
                         bf.push_str("["); // If ZeroFlag
@@ -344,45 +333,23 @@ impl Compiler {
                         bf.push_str("[-]");
                         bf.push_str(&"+".repeat(addr));
                         bf.push_str(&move_to(3, 7));
-                        bf.push_str("[-]"); // Clear ZeroFlag? No, JZ shouldn't clear it?
-                        // Actually, we just need to check it.
-                        // But we are inside Tmp2 loop.
-                        // We can't easily restore ZeroFlag if we consume it.
-                        // Copy ZeroFlag to Scratch2 (6)?
-                        // ...
-                        // For simplicity, let's assume JZ consumes the flag or we copy it.
-                        // Let's just consume it for now to be safe.
+                        bf.push_str("[-]"); // Clear ZeroFlag
                         bf.push_str("]");
                         bf.push_str(&move_to(7, 2));
                     }
                 },
                 Instruction::Jnz(label) => {
                     if let Some(&addr) = label_map.get(label) {
+                        // Default: PC++
+                        bf.push_str(&move_to(2, 3));
+                        bf.push_str("+");
+                        bf.push_str(&move_to(3, 2));
+
                         // If ZeroFlag (7) is 0, PC = addr.
-                        // Copy ZeroFlag to Scratch2 (6)
-                        copy_cell(&mut bf, 7, 6, 5, 2); // Use 5 as temp? 5 is Executed, but we are inside execution block, so Executed is 0? No, Executed is 1.
-                        // We need a safe temp.
-                        // Let's use 8 (User Mem 0) as temp? No.
-                        // We are running out of scratch.
-                        // Let's assume we have enough scratch.
-                        // Or just check ZeroFlag destructively if we don't need it later?
-                        // JNZ consumes flag? Maybe.
-
-                        // Check if Scratch2 (6) is 0.
-                        // Result in Scratch3 (5? No).
-                        // Let's use a dedicated temp for logic.
-
-                        // Simplified:
-                        // If ZeroFlag (7) is 0:
-                        //   PC = addr.
-
                         // Logic:
                         // Temp = 1.
                         // ZeroFlag [ Temp = 0; ZeroFlag [-] ] (Destructive)
                         // If Temp: PC = addr.
-
-                        // We need to preserve ZeroFlag?
-                        // Let's assume destructive for now.
 
                         bf.push_str(&move_to(2, 6));
                         bf.push_str("[-]+"); // Scratch2 = 1

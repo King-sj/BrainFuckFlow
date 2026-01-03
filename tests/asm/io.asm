@@ -1,0 +1,5 @@
+IN 0
+OUT 0
+IN 0
+OUT 0
+HLT

@@ -1,0 +1,7 @@
+MOV 0, #65
+OUT 0
+ADD 0, #1
+OUT 0
+SUB 0, #2
+OUT 0
+HLT

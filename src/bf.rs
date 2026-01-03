@@ -63,6 +63,8 @@ impl Interpreter {
                     let mut buffer = [0; 1];
                     if input.read(&mut buffer).map_err(|e| e.to_string())? > 0 {
                         self.memory[self.pointer] = buffer[0];
+                    } else {
+                        self.memory[self.pointer] = 0;
                     }
                 }
                 '[' => {

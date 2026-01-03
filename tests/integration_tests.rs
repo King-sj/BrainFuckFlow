@@ -29,8 +29,14 @@ fn run_all_tests() {
 
                 let code = fs::read_to_string(&path).expect("Failed to read bf file");
                 let expected = fs::read_to_string(&ans_path).expect("Failed to read ans file");
+                let in_path = path.with_extension("in");
+                let input_data = if in_path.exists() {
+                    fs::read(&in_path).expect("Failed to read in file")
+                } else {
+                    Vec::new()
+                };
 
-                match run_bf_test(&code, &expected) {
+                match run_bf_test(&code, &input_data, &expected) {
                     Ok(_) => {
                         println!("✅ {}: Passed", test_name);
                         passed += 1;
@@ -63,8 +69,14 @@ fn run_all_tests() {
 
                 let code = fs::read_to_string(&path).expect("Failed to read asm file");
                 let expected = fs::read_to_string(&ans_path).expect("Failed to read ans file");
+                let in_path = path.with_extension("in");
+                let input_data = if in_path.exists() {
+                    fs::read(&in_path).expect("Failed to read in file")
+                } else {
+                    Vec::new()
+                };
 
-                match run_asm_test(&code, &expected) {
+                match run_asm_test(&code, &input_data, &expected) {
                     Ok(_) => {
                         println!("✅ {}: Passed", test_name);
                         passed += 1;
@@ -85,9 +97,9 @@ fn run_all_tests() {
     assert_eq!(failed, 0, "Some tests failed");
 }
 
-fn run_bf_test(code: &str, expected: &str) -> Result<(), String> {
+fn run_bf_test(code: &str, input_data: &[u8], expected: &str) -> Result<(), String> {
     let mut interpreter = bf::Interpreter::new(30000);
-    let mut input = Cursor::new(Vec::new());
+    let mut input = Cursor::new(input_data);
     let mut output = Vec::new();
 
     interpreter.run(code, &mut input, &mut output)?;
@@ -99,9 +111,9 @@ fn run_bf_test(code: &str, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn run_asm_test(asm_code: &str, expected: &str) -> Result<(), String> {
+fn run_asm_test(asm_code: &str, input_data: &[u8], expected: &str) -> Result<(), String> {
     let mut compiler = asm::Compiler::new();
     compiler.parse(asm_code)?;
     let bf_code = compiler.compile();
-    run_bf_test(&bf_code, expected)
+    run_bf_test(&bf_code, input_data, expected)
 }
