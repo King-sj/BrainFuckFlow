@@ -1,5 +1,5 @@
-mod bf;
-mod asm;
+use bf_flow::bf;
+use bf_flow::asm;
 
 use std::env;
 use std::fs;
@@ -46,7 +46,9 @@ fn run_bf(filename: &str) -> Result<(), String> {
     // println!("Running BF code: {}", code);
 
     let mut interpreter = bf::Interpreter::new(30000);
-    interpreter.run(&code)
+    let mut stdin = io::stdin();
+    let mut stdout = io::stdout();
+    interpreter.run(&code, &mut stdin, &mut stdout)
 }
 
 fn compile_asm(filename: &str) -> Result<(), String> {

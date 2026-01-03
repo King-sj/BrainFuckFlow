@@ -13,7 +13,7 @@ impl Interpreter {
         }
     }
 
-    pub fn run(&mut self, code: &str) -> Result<(), String> {
+    pub fn run<R: Read, W: Write>(&mut self, code: &str, input: &mut R, output: &mut W) -> Result<(), String> {
         let code_chars: Vec<char> = code.chars().collect();
         let mut pc = 0;
         let len = code_chars.len();
@@ -56,12 +56,12 @@ impl Interpreter {
                     self.memory[self.pointer] = self.memory[self.pointer].wrapping_sub(1);
                 }
                 '.' => {
-                    print!("{}", self.memory[self.pointer] as char);
-                    io::stdout().flush().map_err(|e| e.to_string())?;
+                    write!(output, "{}", self.memory[self.pointer] as char).map_err(|e| e.to_string())?;
+                    output.flush().map_err(|e| e.to_string())?;
                 }
                 ',' => {
                     let mut buffer = [0; 1];
-                    if io::stdin().read(&mut buffer).map_err(|e| e.to_string())? > 0 {
+                    if input.read(&mut buffer).map_err(|e| e.to_string())? > 0 {
                         self.memory[self.pointer] = buffer[0];
                     }
                 }
