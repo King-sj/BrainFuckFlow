@@ -153,9 +153,14 @@ impl Compiler {
         // 5: Scratch1
         // 6: Scratch2
         // 7: Scratch3
-        // 8+: User Memory
+        // 8: Scratch4
+        // 9: Scratch5
+        // 10: Scratch6
+        // 11: Scratch7
+        // ...
+        // 32+: User Memory
 
-        let user_mem_offset = 12;
+        let user_mem_offset = 32;
 
         // Helper to move pointer
         let move_to = |current: usize, target: usize| -> String {
@@ -165,33 +170,6 @@ impl Compiler {
             } else {
                 "<".repeat((-diff) as usize)
             }
-        };
-
-        // Helper to clear a cell
-        let clear = |cell: usize| -> String {
-            "[-]".to_string()
-        };
-
-        // Helper to set a cell to a value (destructive to cell)
-        let set_val = |cell: usize, val: u8| -> String {
-            format!("{}{}", clear(cell), "+".repeat(val as usize))
-        };
-
-        // Helper to add src to dest (non-destructive to src using temp)
-        // src and dest are absolute cell indices
-        // temp is a scratch cell index
-        let add_cells = |dest: usize, src: usize, temp: usize| -> String {
-            let mut s = String::new();
-            // Move src to temp and dest (to preserve src)
-            // But wait, we can just copy src to temp, then add temp to dest?
-            // Copy src to temp (using dest as second temp? No, dest has value)
-            // We need a copy primitive.
-            // Copy A to B using C:
-            // B[-]; C[-]; A[B+C+A-]; C[A+C-];
-
-            // Let's define copy first.
-            // copy(src, dest, temp)
-            s
         };
 
         // We need a robust set of BF primitives.
@@ -249,7 +227,7 @@ impl Compiler {
 
         // Current ptr: 5
 
-        for (i, inst) in clean_instructions.iter().enumerate() {
+        for (_i, inst) in clean_instructions.iter().enumerate() {
             // Check if Tmp1 (1) == 0
             // We are at 5.
             bf.push_str(&move_to(5, 1));
