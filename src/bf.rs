@@ -1,7 +1,8 @@
 use std::io::{self, Read, Write};
+use crate::Cell;
 
 pub struct Interpreter {
-    memory: Vec<u8>,
+    memory: Vec<Cell>,
     pointer: usize,
 }
 
@@ -56,13 +57,13 @@ impl Interpreter {
                     self.memory[self.pointer] = self.memory[self.pointer].wrapping_sub(1);
                 }
                 '.' => {
-                    write!(output, "{}", self.memory[self.pointer] as char).map_err(|e| e.to_string())?;
+                    write!(output, "{}", (self.memory[self.pointer] as u8) as char).map_err(|e| e.to_string())?;
                     output.flush().map_err(|e| e.to_string())?;
                 }
                 ',' => {
                     let mut buffer = [0; 1];
                     if input.read(&mut buffer).map_err(|e| e.to_string())? > 0 {
-                        self.memory[self.pointer] = buffer[0];
+                        self.memory[self.pointer] = buffer[0] as Cell;
                     } else {
                         self.memory[self.pointer] = 0;
                     }

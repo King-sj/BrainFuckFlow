@@ -1,9 +1,10 @@
 use std::collections::HashMap;
+use crate::Cell;
 
 #[derive(Debug, Clone)]
 pub enum Operand {
     Address(usize),
-    Immediate(u8),
+    Immediate(Cell),
 }
 
 #[derive(Debug, Clone)]
@@ -90,7 +91,7 @@ impl Compiler {
 
     fn parse_operand(op: &str) -> Result<Operand, String> {
         if op.starts_with('#') {
-            let val = op[1..].parse::<u8>().map_err(|_| "Invalid immediate")?;
+            let val = op[1..].parse::<Cell>().map_err(|_| "Invalid immediate")?;
             Ok(Operand::Immediate(val))
         } else {
             let addr = op.parse::<usize>().map_err(|_| "Invalid address")?;

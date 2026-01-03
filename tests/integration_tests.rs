@@ -76,7 +76,7 @@ fn run_all_tests() {
                     Vec::new()
                 };
 
-                match run_asm_test(&code, &input_data, &expected) {
+                println!("Running test: {}", test_name);
                     Ok(_) => {
                         println!("✅ {}: Passed", test_name);
                         passed += 1;
